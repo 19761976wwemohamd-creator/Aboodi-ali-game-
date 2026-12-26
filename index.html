@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مطاردة عبودي وعلي - سابوي 3D</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0f172a;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #fff;
+      touch-action: none;
+    }
+    #webglCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+      z-index: 15;
+    }
+    .hud-col { display: flex; flex-direction: column; gap: 8px; }
+    .pill {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 8px 14px;
+      font-weight: 800;
+      font-size: 14px;
+      backdrop-filter: blur(6px);
+    }
+    .turbo-wrap {
+      width: 170px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 8px 10px;
+    }
+    .turbo-label { font-size: 12px; font-weight: 800; color: #86efac; margin-bottom: 5px; }
+    .turbo-bar {
+      height: 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+    .turbo-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #22c55e, #a3e635);
+      transition: width 0.12s linear;
+    }
+    #qualitySelect {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.85);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      padding: 8px 10px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    #speechBubble {
+      position: fixed;
+      top: 18%;
+      left: 50%;
+      transform: translateX(-50%) scale(0.9);
+      background: #fef08a;
+      color: #1e293b;
+      font-weight: 900;
+      font-size: 17px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 3px solid #1e293b;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 16;
+      transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    #speechBubble.show { opacity: 1; transform: translateX(-50%) scale(1); }
+    #flash {
+      position: fixed;
+      inset: 0;
+      background: #fff;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 18;
+    }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      padding: 24px;
+      text-align: center;
+      background: radial-gradient(circle at top, rgba(30, 58, 138, 0.72), rgba(2, 6, 23, 0.92));
+      z-index: 25;
+    }
+    #overlay.hidden { display: none; }
+    #overlay h1 { margin: 0; font-size: 30px; color: #38bdf8; }
+    #overlay p { margin: 0; max-width: 400px; color: #e2e8f0; line-height: 1.65; font-size: 15px; }
+    #startBtn {
+      border: 0;
+      border-radius: 16px;
+      padding: 15px 38px;
+      font-size: 19px;
+      font-weight: 900;
+      background: #22c55e;
+      color: #052e16;
+      cursor: pointer;
+      box-shadow: 0 10px 25px rgba(34, 197, 94, 0.35);
+    }
+    #startBtn:active { transform: scale(0.97); }
+    #errorBox {
+      position: fixed;
+      inset: 16px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid #ef4444;
+      border-radius: 16px;
+      padding: 20px;
+      text-align: center;
+      z-index: 40;
+      line-height: 1.7;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="webglCanvas"></canvas>
+  <div id="flash"></div>
+  <div id="speechBubble">ارقعك بالقندرة!</div>
+
+  <div id="hud">
+    <div class="hud-col">
+      <div class="pill">النقاط: <span id="scoreText">0</span> | الأفضل: <span id="bestText">0</span></div>
+      <div class="turbo-wrap">
+        <div class="turbo-label">توربو الفلافل: <span id="falafelCount">0</span>/12</div>
+        <div class="turbo-bar"><div class="turbo-fill" id="turboFill"></div></div>
+      </div>
+    </div>
+    <select id="qualitySelect" aria-label="جودة الرسومات">
+      <option value="low">جودة: منخفضة (أسرع)</option>
+      <option value="medium" selected>جودة: متوسطة</option>
+      <option value="high">جودة: عالية</option>
+    </select>
+  </div>
+
+  <div id="overlay">
+    <h1 id="overlayTitle">مطاردة عبودي وعلي 3D</h1>
+    <p id="overlayDesc">اسحب بإصبعك يمين/يسار لتغيير المسار، للأعلى للقفز، وللأسفل للتدحرج. اجمع 12 فلافل لتفعيل التوربو!</p>
+    <button id="startBtn" type="button">ابدأ اللعب</button>
+  </div>
+
+  <div id="errorBox"></div>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const canvas = document.getElementById("webglCanvas");
+    const overlay = document.getElementById("overlay");
+    const overlayTitle = document.getElementById("overlayTitle");
+    const overlayDesc = document.getElementById("overlayDesc");
+    const startBtn = document.getElementById("startBtn");
+    const scoreText = document.getElementById("scoreText");
+    const bestText = document.getElementById("bestText");
+    const falafelCountEl = document.getElementById("falafelCount");
+    const turboFill = document.getElementById("turboFill");
+    const qualitySelect = document.getElementById("qualitySelect");
+    const speechBubble = document.getElementById("speechBubble");
+    const flashEl = document.getElementById("flash");
+    const errorBox = document.getElementById("errorBox");
+
+    const LANES = [-3.2, 0, 3.2];
+    const BEST_KEY = "aboodi_ali_subway_best_v1";
+    let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+    bestText.textContent = bestScore;
+
+    let audioCtx = null;
+    function playBonkSound() {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        if (!audioCtx) audioCtx = new Ctx();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(240, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(65, audioCtx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.28, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.16);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.17);
+      } catch (_) {}
+    }
+
+    function showSpeech(text = "ارقعك بالقندرة!") {
+      speechBubble.textContent = text;
+      speechBubble.classList.add("show");
+      clearTimeout(showSpeech._t);
+      showSpeech._t = setTimeout(() => speechBubble.classList.remove("show"), 1300);
+    }
+
+    function makeLabelSprite(text, bgColor) {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 72;
+      const g = c.getContext("2d");
+      g.fillStyle = bgColor;
+      g.beginPath();
+      g.roundRect(12, 10, 232, 52, 22);
+      g.fill();
+      g.fillStyle = "#fff";
+      g.font = "bold 30px sans-serif";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(text, 128, 37);
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(2.3, 0.65, 1);
+      return sp;
+    }
+
+    let renderer, scene, camera;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas,
+        antialias: false,
+        powerPreference: "high-performance"
+      });
+    } catch (err) {
+      errorBox.style.display = "flex";
+      errorBox.textContent = "تعذر تشغيل WebGL على هذا الجهاز: " + (err && err.message ? err.message : "");
+      throw err;
+    }
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0f172a);
+    scene.fog = new THREE.Fog(0x0f172a, 24, 95);
+
+    camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 140);
+    camera.position.set(0, 6.2, 11.5);
+
+    scene.add(new THREE.HemisphereLight(0x93c5fd, 0x1e293b, 0.95));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.15);
+    dirLight.position.set(8, 18, 10);
+    scene.add(dirLight);
+
+    // الأرضية والأرصفة والقضبان
+    const trackGroup = new THREE.Group();
+    scene.add(trackGroup);
+
+    const groundMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+    const ground = new THREE.Mesh(new THREE.BoxGeometry(15, 0.5, 140), groundMat);
+    ground.position.set(0, -0.25, -45);
+    trackGroup.add(ground);
+
+    const curbMat = new THREE.MeshLambertMaterial({ color: 0xeab308 });
+    [-5.3, 5.3].forEach((x) => {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.7, 140), curbMat);
+      curb.position.set(x, 0.1, -45);
+      trackGroup.add(curb);
+    });
+
+    const railMat = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+    const sleeperMat = new THREE.MeshLambertMaterial({ color: 0x475569 });
+    const sleepers = [];
+    const sleeperGeo = new THREE.BoxGeometry(10.2, 0.16, 0.45);
+    const railGeo = new THREE.BoxGeometry(0.16, 0.22, 140);
+
+    for (let i = 0; i < 28; i++) {
+      const s = new THREE.Mesh(sleeperGeo, sleeperMat);
+      s.position.set(0, 0.05, -i * 4.2 + 12);
+      trackGroup.add(s);
+      sleepers.push(s);
+    }
+    LANES.forEach((lx) => {
+      [-0.75, 0.75].forEach((off) => {
+        const rail = new THREE.Mesh(railGeo, railMat);
+        rail.position.set(lx + off, 0.18, -45);
+        trackGroup.add(rail);
+      });
+    });
+
+    // مبانٍ جانبية وأعمدة إنارة
+    const buildings = [];
+    const buildingGeo = new THREE.BoxGeometry(5.5, 14, 12);
+    const buildingColors = [0x1e3a8a, 0x334155, 0x0f766e, 0x4c1d95];
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const mat = new THREE.MeshLambertMaterial({ color: buildingColors[i % buildingColors.length] });
+      const b = new THREE.Mesh(buildingGeo, mat);
+      const h = 8 + (i % 4) * 4;
+      b.scale.y = h / 14;
+      b.position.set(side * 10.2, h / 2 - 0.5, -Math.floor(i / 2) * 18 + 6);
+      trackGroup.add(b);
+      buildings.push(b);
+    }
+
+    // شخصية عبودي (ممتلئ وبطن دائري)
+    function createAboodi() {
+      const g = new THREE.Group();
+      const shirtMat = new THREE.MeshLambertMaterial({ color: 0x2563eb });
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xfdba74 });
+      const pantsMat = new THREE.MeshLambertMaterial({ color: 0x0f172a });
+
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 12), shirtMat);
+      belly.scale.set(1.05, 1.05, 0.95);
+      belly.position.y = 1.35;
+      g.add(belly);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 12), skinMat);
+      head.position.y = 2.55;
+      g.add(head);
+
+      const legGeo = new THREE.BoxGeometry(0.36, 0.85, 0.42);
+      const legL = new THREE.Mesh(legGeo, pantsMat);
+      legL.position.set(-0.32, 0.42, 0);
+      const legR = new THREE.Mesh(legGeo, pantsMat);
+      legR.position.set(0.32, 0.42, 0);
+      g.add(legL, legR);
+
+      const label = makeLabelSprite("عبودي", "#2563eb");
+      label.position.y = 3.55;
+      g.add(label);
+
+      g.userData = { legL, legR };
+      return g;
+    }
+
+    // شخصية علي (نحيف يحمل نعالاً ثلاثي الأبعاد)
+    function createAli() {
+      const g = new THREE.Group();
+      const shirtMat = new THREE.MeshLambertMaterial({ color: 0xdc2626 });
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xfcd34d });
+      const sandalMat = new THREE.MeshLambertMaterial({ color: 0x78350f });
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.46, 1.35, 10), shirtMat);
+      torso.position.y = 1.35;
+      g.add(torso);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 10), skinMat);
+      head.position.y = 2.38;
+      g.add(head);
+
+      const sandal = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.65), sandalMat);
+      sandal.position.set(0.68, 1.65, 0.45);
+      g.add(sandal);
+
+      const label = makeLabelSprite("علي", "#dc2626");
+      label.position.y = 3.25;
+      g.add(label);
+
+      g.userData = { sandal };
+      return g;
+    }
+
+    const aboodi = createAboodi();
+    const ali = createAli();
+    scene.add(aboodi, ali);
+
+    // نجوم الدوار فوق عبودي أثناء المشهد السينمائي
+    const starsGroup = new THREE.Group();
+    const starMat = new THREE.MeshBasicMaterial({ color: 0xfacc15 });
+    for (let i = 0; i < 5; i++) {
+      const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), starMat);
+      const ang = (i / 5) * Math.PI * 2;
+      st.position.set(Math.cos(ang) * 1.1, 3.3, Math.sin(ang) * 1.1);
+      starsGroup.add(st);
+    }
+    starsGroup.visible = false;
+    scene.add(starsGroup);
+
+    // دخان التوربو الأخضر (إعادة استخدام دون clone داخل الحلقة)
+    const smokePool = [];
+    const smokeGeo = new THREE.SphereGeometry(0.55, 8, 8);
+    const smokeMat = new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.55 });
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(smokeGeo, smokeMat);
+      m.visible = false;
+      scene.add(m);
+      smokePool.push({ mesh: m, life: 0 });
+    }
+
+    // عقبات وفلافل
+    const entities = [];
+    const falafelGeo = new THREE.CylinderGeometry(0.52, 0.52, 0.34, 12);
+    const falafelMat = new THREE.MeshLambertMaterial({ color: 0xb45309 });
+    const trainColors = [0xef4444, 0x06b6d4, 0xf59e0b, 0x10b981];
+
+    function clearEntities() {
+      while (entities.length) {
+        const e = entities.pop();
+        scene.remove(e.mesh);
+      }
+    }
+
+    function spawnEntity(zPos) {
+      const laneIdx = Math.floor(Math.random() * 3);
+      const x = LANES[laneIdx];
+      const roll = Math.random();
+
+      if (roll < 0.38) {
+        const mesh = new THREE.Mesh(falafelGeo, falafelMat);
+        mesh.rotation.x = Math.PI / 2;
+        mesh.position.set(x, 1.15, zPos);
+        scene.add(mesh);
+        entities.push({ type: "falafel", lane: laneIdx, z: zPos, mesh, collected: false });
+      } else if (roll < 0.72) {
+        const mat = new THREE.MeshLambertMaterial({ color: 0xf97316 });
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.05, 0.7), mat);
+        mesh.position.set(x, 0.55, zPos);
+        scene.add(mesh);
+        entities.push({ type: "low_barrier", lane: laneIdx, z: zPos, mesh });
+      } else {
+        const color = trainColors[Math.floor(Math.random() * trainColors.length)];
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(2.35, 3.3, 11), new THREE.MeshLambertMaterial({ color }));
+        mesh.position.set(x, 1.65, zPos);
+        scene.add(mesh);
+        entities.push({ type: "train", lane: laneIdx, z: zPos, mesh });
+      }
+    }
+
+    function applyQuality() {
+      const q = qualitySelect.value;
+      const dpr = window.devicePixelRatio || 1;
+      const cap = q === "high" ? 2 : q === "medium" ? 1.5 : 1;
+      renderer.setPixelRatio(Math.min(dpr, cap));
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+    }
+    qualitySelect.addEventListener("change", applyQuality);
+    window.addEventListener("resize", applyQuality);
+    applyQuality();
+
+    // حالة اللعبة
+    let mode = "menu"; // menu | playing | cinematic | gameover
+    let currentLane = 1;
+    let yPos = 0, vy = 0;
+    let isRolling = false, rollTimer = 0;
+    let score = 0, speed = 17;
+    let falafelCount = 0;
+    let turboTimer = 0;
+    let aliDist = 5.2;
+    let cineTimer = 0, bonkCount = 0;
+    let pausedByTab = false;
+
+    function resetGame() {
+      clearEntities();
+      currentLane = 1;
+      yPos = 0; vy = 0;
+      isRolling = false; rollTimer = 0;
+      score = 0; speed = 17;
+      falafelCount = 0; turboTimer = 0;
+      aliDist = 5.2;
+      starsGroup.visible = false;
+      aboodi.position.set(LANES[currentLane], 0, 0);
+      ali.position.set(LANES[currentLane], 0, aliDist);
+      for (let i = 0; i < 16; i++) spawnEntity(-22 - i * 8.5);
+      updateHud();
+    }
+
+    function updateHud() {
+      scoreText.textContent = Math.floor(score);
+      falafelCountEl.textContent = falafelCount;
+      const pct = turboTimer > 0 ? (turboTimer / 4) * 100 : (falafelCount / 12) * 100;
+      turboFill.style.width = Math.min(100, Math.max(0, pct)) + "%";
+    }
+
+    function triggerJump() {
+      if (mode !== "playing" || yPos > 0.05) return;
+      vy = 12.5;
+      isRolling = false;
+    }
+    function triggerRoll() {
+      if (mode !== "playing") return;
+      isRolling = true;
+      rollTimer = 0.65;
+      if (yPos > 0) vy = -18;
+    }
+    function moveLane(delta) {
+      if (mode !== "playing") return;
+      currentLane = Math.max(0, Math.min(2, currentLane + delta));
+    }
+
+    // سحب باللمس فقط على الهاتف
+    let touchStartX = 0, touchStartY = 0;
+    canvas.addEventListener("pointerdown", (e) => {
+      touchStartX = e.clientX;
+      touchStartY = e.clientY;
+    });
+    canvas.addEventListener("pointerup", (e) => {
+      const dx = e.clientX - touchStartX;
+      const dy = e.clientY - touchStartY;
+      if (Math.hypot(dx, dy) < 24) return;
+      if (Math.abs(dx) > Math.abs(dy)) moveLane(dx > 0 ? 1 : -1);
+      else if (dy < 0) triggerJump();
+      else triggerRoll();
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowLeft" || e.key === "a") moveLane(-1);
+      if (e.key === "ArrowRight" || e.key === "d") moveLane(1);
+      if (e.key === "ArrowUp" || e.key === "w") triggerJump();
+      if (e.key === "ArrowDown" || e.key === "s") triggerRoll();
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      pausedByTab = document.hidden;
+    });
+
+    function startCinematic() {
+      mode = "cinematic";
+      cineTimer = 0;
+      bonkCount = 0;
+      starsGroup.visible = true;
+      showSpeech("ارقعك بالقندرة!");
+    }
+
+    startBtn.addEventListener("click", () => {
+      resetGame();
+      mode = "playing";
+      overlay.classList.add("hidden");
+      showSpeech("يلا انحاش من علي!");
+    });
+
+    let lastTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (pausedByTab) { lastTime = now; return; }
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      if (mode === "playing") {
+        if (turboTimer > 0) {
+          turboTimer = Math.max(0, turboTimer - dt);
+          aliDist = THREE.MathUtils.lerp(aliDist, 10.5, dt * 3);
+          for (const s of smokePool) {
+            if (s.life <= 0) {
+              s.life = 
